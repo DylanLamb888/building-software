@@ -35,10 +35,10 @@ One unit goes through every step below, in order. Do not skip a step because the
 9. **Review.** Check this unit's changes against the review questions below. Report up to three principles that visibly applied and any problem found. Propose the smallest fix for each problem; after any fix, run `/verify-unit` again.
    Done when: the report is written, including a "not checked" line.
 
-10. **Record.** Write the unit's entry in `AUDIT_LOG.md`. Set the unit's status to `verified YYYY-MM-DD`. If the unit added a part, a key, an environment or a decision, update `ARCHITECTURE.md`.
+10. **Record.** Write the unit's entry in `AUDIT_LOG.md`. Set the unit's status to `verified YYYY-MM-DD`. A passing `verify.py` wrote the unit's receipt in `.build/receipts/`; without it the build gate does not count the unit. If the unit added a part, a key, an environment or a decision, update `ARCHITECTURE.md`.
     Done when: the entry holds the real verify result and the real run-it output.
 
-11. **Stop.** Report to the owner and ask whether to commit. One unit is one commit; suggest the message. After the commit, add its short hash to the unit's status. Do not start the next unit in the same turn.
+11. **Stop.** Report to the owner and ask whether to commit. One unit is one commit; suggest the message. The hook runs the checks again at the commit and refuses it if they fail. After the commit, add its short hash to the unit's status; that small change goes into the next commit. Do not start the next unit in the same turn.
     Done when: the owner has answered.
 
 ## What Unit 1 adds

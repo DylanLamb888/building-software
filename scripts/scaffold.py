@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Set up a building-software project: folder, Git repository, documents,
-config file, check scripts, verify command and reviewer agents.
+config file, check scripts and the verify command, then commit them.
 
 Usage:
   python3 scaffold.py PATH --name my-app --size full
@@ -106,7 +106,7 @@ def main():
     steps.did(".build/ (status.py, check_docs.py, verify.py)",
               "the checks live inside the project, so they run the same on your machine and in an automated pipeline")
 
-    # verify command and reviewer agents
+    # verify command (the reviewer agents come with the plugin and are not copied)
     for f in sorted((TEMPLATES / "shared" / "dot-claude").rglob("*")):
         if f.is_file():
             dst = root / ".claude" / f.relative_to(TEMPLATES / "shared" / "dot-claude")
@@ -117,10 +117,11 @@ def main():
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(f, dst)
             steps.did(f".claude/{f.relative_to(TEMPLATES / 'shared' / 'dot-claude')}",
-                      "Claude Code only finds commands and reviewer agents inside the project's .claude folder")
+                      "the /verify-unit command lives in the project, so it works in every session opened here")
 
     if args.update:
         print("Updated. Documents and build.config.json were not touched.")
+        print("Commit the refreshed files on their own before the next unit; they are outside every unit's scope.")
         return
 
     # Git
@@ -164,6 +165,22 @@ def main():
         cfg["name"], cfg["size"] = args.name, args.size
         cfg_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
         steps.did("build.config.json", "names this project's own check, test and audit commands; the scripts read them from here")
+
+    # first commit, so the scope check of Unit 1 sees only Unit 1's changes
+    has_commit = subprocess.run(["git", "rev-parse", "--verify", "-q", "HEAD"], cwd=root, capture_output=True).returncode == 0
+    if has_commit:
+        print("  ! This repository already has commits. Commit the new files on their own before Unit 1;")
+        print("    they are outside every unit's scope.")
+    else:
+        subprocess.run(["git", "add", "-A"], cwd=root, capture_output=True)
+        r = subprocess.run(["git", "commit", "-q", "-m", "Set up project with building-software"],
+                           cwd=root, capture_output=True, text=True)
+        if r.returncode == 0:
+            steps.did("first commit: \"Set up project with building-software\"",
+                      "the setup files are saved on their own, so Unit 1's commit holds only Unit 1's work")
+        else:
+            print("  ! Could not make the first commit (" + (r.stderr.strip().splitlines() or ["unknown reason"])[-1] + ").")
+            print("    Commit the setup files yourself before Unit 1.")
 
     print()
     print("Next: python3 .build/status.py")

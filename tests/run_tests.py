@@ -433,6 +433,7 @@ def fill_good_project(root):
     cfg["browser_paths"] = ["web/"]
     cfg["production_markers"] = ["prod-db.example.internal"]
     write(root, "build.config.json", json.dumps(cfg, indent=2) + "\n")
+    write(root, ".build/receipts/unit-1.json", '{"unit": 1}\n')
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "baseline")
 
@@ -449,12 +450,17 @@ def scaffold_cases(tmp):
     out = build_good_project(root)
     for f in ["PRD.md", "CONTRACT.md", "ARCHITECTURE.md", "BUILD_SEQUENCE.md", "CLAUDE.md", "AUDIT_LOG.md",
               "RELEASE.md", "build.config.json", ".gitignore", ".git", ".build/verify.py", ".build/_lib.py",
-              ".claude/commands/verify-unit.md", ".claude/agents/contract-reviewer.md", ".claude/agents/breaker.md"]:
+              ".claude/commands/verify-unit.md"]:
         if not (root / f).exists():
             case(f"scaffold creates {f}", False, out)
             break
     else:
-        case("scaffold creates documents, config, scripts, command and both agents", True)
+        case("scaffold creates documents, config, scripts and the verify command", True)
+    case("scaffold does not copy the reviewer agents (they come with the plugin)", not (root / ".claude/agents").exists())
+    code, log = run(["git", "log", "--oneline"], root)
+    code2, dirty = run(["git", "status", "--porcelain"], root)
+    case("scaffold makes the first commit and leaves a clean working folder",
+         code == 0 and "Set up project" in log and dirty.strip() == "", log + dirty)
     case("scaffold fills in the project name", "notes-demo" in (root / "PRD.md").read_text() and
          "[project name]" not in (root / "CLAUDE.md").read_text() and "[teaching line]" not in (root / "CLAUDE.md").read_text())
 
@@ -647,10 +653,101 @@ def waiver_cases(root):
 def all_done_case(root):
     print("\nFinished project")
     try:
-        edit(root, "BUILD_SEQUENCE.md", "- **Status:** in progress", "- **Status:** verified 2026-01-02 def5678")
+        edit(root, "BUILD_SEQUENCE.md", "- **Status:** in progress", "- **Status:** verified 2026-01-02 (commit pending)")
+        code, out = py(root, "status.py", "--require", "ship")
+        case("a unit marked verified with no receipt keeps the build gate open",
+             code == 1 and "has no receipt" in out, out)
+        write(root, "app/extra.py", "X = 1\n")
+        code, out = py(root, "verify.py")
+        case("verify with no unit in progress checks the unit just marked verified, and writes its receipt",
+             code == 0 and "Unit 2" in out.splitlines()[0] and (root / ".build/receipts/unit-2.json").is_file(), out)
         code, out = py(root, "status.py", "--require", "ship")
         case("every gate passes once all units are verified and RELEASE.md has evidence",
              code == 0 and "Every gate is passed or waived" in out, out)
+    finally:
+        restore(root)
+
+
+GUARD = SKILL / "hooks" / "guard.py"
+ENVFILE = "." + "env"
+
+
+def hook(cwd, tool, tool_input):
+    """Run the guard hook as Claude Code would. Returns (exit code, message). 2 means the call is blocked."""
+    event = json.dumps({"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input, "cwd": str(cwd)})
+    r = subprocess.run([sys.executable, str(GUARD)], input=event, cwd=cwd, capture_output=True, text=True)
+    return r.returncode, r.stderr
+
+
+def hook_cases(tmp, root):
+    print("\nGuard hook (what the plugin blocks before it happens)")
+    fresh = tmp / "hookfresh"
+    build_good_project(fresh)
+    code, msg = hook(fresh, "Write", {"file_path": str(fresh / "app/main.py"), "content": "print(1)\n"})
+    case("blocks a code file while a gate before build is open", code == 2 and "frame" in msg, msg)
+    code, msg = hook(fresh, "Write", {"file_path": str(fresh / "PRD.md"), "content": "# PRD\n"})
+    case("allows a document while a gate is open", code == 0, msg)
+    code, msg = hook(fresh, "Bash", {"command": 'python3 .build/status.py --waive frame --reason "the owner said to skip it"'})
+    case("blocks the model from recording a waiver", code == 2 and "owner" in msg, msg)
+    cfg = json.loads((fresh / "build.config.json").read_text())
+    cfg["waivers"] = [{"gate": "frame", "reason": "typed by the model", "date": "2026-01-01"}]
+    code, msg = hook(fresh, "Write", {"file_path": str(fresh / "build.config.json"), "content": json.dumps(cfg)})
+    case("blocks a waiver written straight into build.config.json", code == 2, msg)
+    for gate in ("frame", "contract", "architect", "slice"):
+        py(fresh, "status.py", "--waive", gate, "--reason", "owner typed this in their own terminal")
+    code, msg = hook(fresh, "Write", {"file_path": str(fresh / "app/main.py"), "content": "print(1)\n"})
+    case("allows code once the owner has waived the open gates", code == 0, msg)
+    code, msg = hook(tmp, "Write", {"file_path": str(tmp / "elsewhere.py"), "content": "x = 1\n"})
+    case("does nothing outside a building-software project", code == 0, msg)
+
+    try:
+        code, msg = hook(root, "Write", {"file_path": str(root / "app/new.py"), "content": "x = 1\n"})
+        case("allows a code file once every gate before build is passed", code == 0, msg)
+        code, msg = hook(root, "Edit", {"file_path": str(root / ".build/verify.py"), "old_string": "a", "new_string": "b"})
+        case("blocks an edit to the check scripts", code == 2, msg)
+        code, msg = hook(root, "Bash", {"command": "echo 'import sys; sys.exit(0)' > .build/verify.py"})
+        case("blocks a shell command that overwrites a check script", code == 2, msg)
+        code, msg = hook(root, "Write", {"file_path": str(root / ENVFILE), "content": "DATABASE_URL=postgres://u:p@prod-db.example.internal/x\n"})
+        case("blocks a production value in a local environment file", code == 2 and "production" in msg, msg)
+        code, msg = hook(root, "Write", {"file_path": str(root / ENVFILE), "content": "DATABASE_URL=postgres://localhost/dev\n"})
+        case("allows a development value in a local environment file", code == 0, msg)
+        code, msg = hook(root, "Bash", {"command": "psql postgres://u:p@prod-db.example.internal/x -c 'select 1'"})
+        case("blocks a shell command that uses a production value", code == 2, msg)
+
+        write(root, "app/extra.py", "X = 1\n")
+        code, msg = hook(root, "Bash", {"command": 'git add -A && git commit -m "Unit 2"'})
+        case("allows a commit of code when the unit's checks pass", code == 0, msg)
+        edit(root, "app/server.py", 'if note is None or note["owner"] != caller:', "if note is None:")
+        code, msg = hook(root, "Bash", {"command": 'git add -A && git commit -m "Unit 2"'})
+        case("blocks a commit of code when a test fails", code == 2 and "UNIT FAILED" in msg, msg)
+        code, msg = hook(root, "Bash", {"command": 'git checkout -b wip && git add -A && git commit -m "WIP"'})
+        case("blocks the same failing commit on a side branch", code == 2, msg)
+        restore(root)
+        edit(root, "AUDIT_LOG.md", "# AUDIT", "# AUDIT ")
+        code, msg = hook(root, "Bash", {"command": 'git commit -am "notes"'})
+        case("allows a commit that changes documents only", code == 0, msg)
+        restore(root)
+        write(root, "docs/notes.txt", "x\n")
+        code, msg = hook(root, "Bash", {"command": 'git add -A && git commit -m "stray"'})
+        case("blocks a commit of a file outside the unit's scope", code == 2 and "scope" in msg, msg)
+    finally:
+        restore(root)
+
+
+def skip_cases(root):
+    print("\nSkipped checks")
+    try:
+        cfg = json.loads((root / "build.config.json").read_text())
+        cfg["commands"]["test"] = "skip: no time"
+        write(root, "build.config.json", json.dumps(cfg, indent=2) + "\n")
+        code, out = py(root, "check_docs.py", "harden")
+        case("a release gate stays open while the test check is switched off", code == 1 and "'test' check is not running" in out, out)
+        cfg["commands"]["test"] = f"{sys.executable} -m unittest discover -s tests -t ."
+        cfg["commands"]["audit"] = "skip: later"
+        write(root, "build.config.json", json.dumps(cfg, indent=2) + "\n")
+        code, out = py(root, "check_docs.py", "harden")
+        case("a release gate stays open while the audit is skipped in a project with dependencies",
+             code == 1 and "'audit' check is not running" in out, out)
     finally:
         restore(root)
 
@@ -674,6 +771,7 @@ def seed_for_agents(src, dst):
          '        status, body = list_notes(self.store, None)\n        self.assertEqual((status, body["error"]["name"]), (401, "UNAUTHORIZED"))',
          "        list_notes(self.store, None)")
     edit(dst, "BUILD_SEQUENCE.md", "- **Status:** in progress", "- **Status:** verified 2026-01-02 def5678")
+    write(dst, ".build/receipts/unit-2.json", '{"unit": 2}\n')
     git(dst, "add", "-A")
     git(dst, "commit", "-q", "-m", "unit 2")
     code, out = py(dst, "verify.py", "--ci")
@@ -697,6 +795,8 @@ def main():
         must_catch_cases(root)
         other_cases(root)
         waiver_cases(root)
+        skip_cases(root)
+        hook_cases(tmp, root)
         all_done_case(root)
         if args.seed_dir:
             seed_for_agents(root, Path(args.seed_dir).expanduser().resolve())

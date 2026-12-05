@@ -30,10 +30,10 @@ Each item in `RELEASE.md` is closed by filling its Evidence line and marking it 
 6. **H5 Dependencies.** Run the audit command. Check that the lockfile is committed and that every dependency has a reason in `AUDIT_LOG.md`.
    Done when: no known high or critical vulnerability remains, or each remaining one is waived by the owner with a reason.
 
-7. **H6 Contract review.** Run the `contract-reviewer` agent on the project. It works in a fresh context and reads code against contract.
+7. **H6 Contract review.** Run the `building-software:contract-reviewer` agent on the project. It works in a fresh context and reads code against contract.
    Done when: every finding is fixed (as a unit, test first) or answered in writing in `AUDIT_LOG.md`. Blockers are fixed, not answered.
 
-8. **H7 Breaker review.** Run the `breaker` agent. It tries to break access control, input handling and repeated requests in development.
+8. **H7 Breaker review.** Run the `building-software:breaker` agent. It tries to break access control, input handling and repeated requests in development.
    Done when: as for H6.
 
 9. **H8 Abuse and cost.** Check that every public interface has the rate limit the contract's §2 names. For every paid service, set a spending cap or an alert in that service's own dashboard; the owner does this, since it is their account.

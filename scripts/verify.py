@@ -123,13 +123,47 @@ def in_scope(path, patterns):
 
 
 def pick_unit(us, wanted):
+    """The unit being worked on: the one in progress; else the last unit marked
+    verified whose commit is not recorded yet (the moment between marking it and
+    committing it); else the first not started; else the last unit."""
     if wanted is not None:
         return next((u for u in us if u["num"] == wanted), None)
-    for state in ("in progress", "not started"):
-        for u in us:
-            if (u["fields"].get("status") or "not started").lower().startswith(state):
-                return u
-    return None
+
+    def status(u):
+        return (u["fields"].get("status") or "not started").lower()
+
+    for u in us:
+        if status(u).startswith("in progress"):
+            return u
+    pending = [u for u in us if status(u).startswith("verified") and not re.search(r"\b[0-9a-f]{7,40}\b", status(u))]
+    if pending:
+        return pending[-1]
+    for u in us:
+        if status(u).startswith("not started"):
+            return u
+    return us[-1] if us else None
+
+
+def fingerprint(root, patterns):
+    """A hash of the unit's files in scope, so a receipt records what was checked."""
+    import hashlib
+    h = hashlib.sha256()
+    for name in sorted(git_files(root) or []):
+        if in_scope(name, patterns):
+            try:
+                h.update(name.encode() + b"\0" + (root / name).read_bytes() + b"\0")
+            except OSError:
+                pass
+    return h.hexdigest()[:16]
+
+
+def write_receipt(root, unit, patterns):
+    import json
+    d = root / ".build" / "receipts"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"unit-{unit['num']}.json").write_text(
+        json.dumps({"unit": unit["num"], "name": unit["name"], "fingerprint": fingerprint(root, patterns)}, indent=2) + "\n"
+    )
 
 
 def readable(path):
@@ -245,7 +279,8 @@ def main():
         if files is None:
             results.append(("scope", "FAIL", "this folder is not a Git repository"))
         else:
-            outside = [f for f in files if not in_scope(f, patterns) and f not in allowed]
+            outside = [f for f in files if not in_scope(f, patterns) and f not in allowed
+                       and not f.startswith(".build/receipts/")]
             if outside:
                 results.append(("scope", "FAIL", "changed outside this unit's files in scope:\n" + "\n".join(f"      {f}" for f in outside)))
             else:
@@ -292,6 +327,9 @@ def main():
     if failures:
         print("UNIT FAILED: " + ", ".join(failures))
         sys.exit(1)
+    if unit and not args.ci:
+        write_receipt(root, unit, scope_patterns(unit["fields"].get("files in scope") or ""))
+        print(f"Receipt written: .build/receipts/unit-{unit['num']}.json (a unit counts as verified only with its receipt).")
     print("MECHANICAL CHECKS PASSED. The unit is verified only after the MANUAL lines are done and their real output is shown.")
 
 

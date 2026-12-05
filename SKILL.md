@@ -36,16 +36,18 @@ A small project has three: brief, build, finish (`small.md`). After the last gat
 
 Each rule has a reason. When a case is not covered, follow the reason.
 
-1. **A gate stops the work.** Before the first action of a stage, run `python3 .build/status.py --require <stage>`. If it prints `BLOCKED`, stop and say which gate is open. Reason: later stages build on earlier ones, and a gap found late costs many times more to fix.
-2. **Only the owner waives.** If the owner chooses to skip a gate, ask for their reason, then record it with `python3 .build/status.py --waive <gate> --reason "<their words>"`. Record a waiver only when the owner stated the reason in this conversation. Reason: a waiver is a decision about risk, and the risk is theirs.
+1. **A gate stops the work.** Before the first action of a stage, run `python3 .build/status.py --require <stage>`. If it prints `BLOCKED`, stop and say which gate is open. The plugin's hook also refuses any code edit while a gate before build is open. Reason: later stages build on earlier ones, and a gap found late costs many times more to fix.
+2. **Only the owner waives.** If the owner chooses to skip a gate, say what that gate protects against, then give them this command to run in their own terminal: `python3 .build/status.py --waive <gate> --reason "<their reason>"`. You cannot run it for them: the hook blocks it. Reason: a waiver is a decision about risk, and the risk is theirs.
 3. **Evidence, not claims.** Say that something works only after running its check in this session, and show the real output. Say plainly what was not checked. Reason: the owner cannot yet catch a false "done", and several real AI-built products failed exactly here.
-4. **One unit at a time, then stop.** After each build unit, stop and report. Commit only when the owner says so; one unit is one commit. Reason: a small change can be read, understood and undone.
+4. **One unit at a time, then stop.** After each build unit, stop and report. Commit only when the owner says so; one unit is one commit. The hook runs the checks before every commit of code and refuses it while they fail, on any branch. Work that is not finished stays in the working folder, uncommitted. Reason: a small change can be read, understood and undone.
 5. **The stack comes from the requirements.** Choose language, framework and platform in the architect stage, from what the PRD and contract require. When two options both fit, take the more proven one. This skill names no stack; every command lives in `build.config.json`. Reason: the right tools for a 3D scene, a backend and a command-line tool are different.
 6. **Show principles in this project's language.** The playbooks state each principle in neutral words. When you apply or explain one, show it in the code of this project. Reason: a principle is remembered from a real example.
-7. **Development credentials only.** A build session never holds a production key, password or database address. Production changes only through the release pipeline and approved migrations. Reason: an agent with production access has deleted a live database before; an instruction not to is not a safeguard.
+7. **Development credentials only.** A build session never holds a production key, password or database address. Production changes only through the release pipeline and approved migrations. As soon as production exists, list a string that identifies it (its host name, its project id) under `production_markers` in `build.config.json`: the hook then refuses any command or environment file that contains one. Reason: an agent with production access has deleted a live database before; an instruction not to is not a safeguard.
 8. **When a check fails twice, change method.** If `/verify-unit` fails twice in a row for the same check, stop fixing and read `SKILL/playbooks/debugging.md`. Reason: a third guess is usually a third wrong fix on top of two others.
 9. **Stay inside the unit.** Change only the unit's files in scope. If something outside is needed, stop and tell the owner: the plan is wrong, not the scope check.
 10. **Smallest thing that works.** Build nothing the current unit does not need.
+
+**When the hook blocks a call,** the message says why. Do the thing it names (finish the stage, fix the failing check, ask the owner). Never reach the same result another way, for example by writing the file from a shell command. Reason: the block is the owner's safeguard, and a way around it removes the one thing they can rely on without reading the code.
 
 If a file named "Dojo rules" is in your context, its teaching steps apply as well as these rules: the owner states, predicts and explains at the points it names, and no step introduces more than two new concepts.
 
@@ -56,7 +58,7 @@ If a file named "Dojo rules" is in your context, its teaching steps apply as wel
    - **small**: a script, a tool, one feature. No other people's data, no login, at most about five units. One document, `BRIEF.md`.
    - **full**: anything with real users, stored data about people, login or payments. Seven stages.
 3. Agree a name (lowercase, hyphens) and a folder.
-4. Run `python3 SKILL/scripts/scaffold.py <folder> --name <name> --size <small|full>`. Show its output. It creates the folder, a Git repository, the document templates, `build.config.json`, the check scripts in `.build/`, the `/verify-unit` command and the two reviewer agents in `.claude/`. It never overwrites a document.
+4. Run `python3 SKILL/scripts/scaffold.py <folder> --name <name> --size <small|full>`. Show its output. It creates the folder, a Git repository, the document templates, `build.config.json`, the check scripts in `.build/` and the `/verify-unit` command, then makes the first commit. It never overwrites a document.
    - For a project whose documents come from elsewhere (a course, an existing repository), add `--skip` with the documents to leave out, and review the existing ones against the template's checklist instead.
 5. Run `python3 .build/status.py` in the new folder and start the first stage.
 
@@ -73,7 +75,10 @@ To move an existing project onto this skill, run the same scaffold command in it
 | `reference/config.md` | Every field of `build.config.json`, with examples | Setting or changing the project's commands |
 | `scripts/scaffold.py` | Sets up or updates a project | Kickoff |
 | `templates/` | The document templates and the files copied into `.claude/` | Reviewing a document that came from elsewhere |
-| `templates/optional/` | Pipeline file and the commit-blocking hook (off by default) | Unit 1, or when the owner asks for the hook |
+| `templates/optional/` | A starting pipeline file | Unit 1 |
+| `hooks/guard.py` | The hook that enforces the gates, the commit check, waivers and production values | A call is blocked and you need to know why |
+| `agents/` | The two reviewer agents: `building-software:contract-reviewer` and `building-software:breaker` | Milestones and the harden stage |
+| `tests/trials/` | Headless trial runs of the whole skill, with a scripted owner | After changing a playbook, a rule or the hook |
 | `tests/run_tests.py` | Plants defects and checks the scripts catch them | After changing a script or template |
 
 Inside a project, the scripts are `python3 .build/status.py`, `python3 .build/check_docs.py [gate]` and `python3 .build/verify.py`, and the command is `/verify-unit`.

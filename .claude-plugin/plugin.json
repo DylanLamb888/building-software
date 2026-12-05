@@ -1,0 +1,9 @@
+{
+  "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
+  "name": "building-software",
+  "version": "0.2.0",
+  "description": "Conducts a software project from idea to live users through gated stages, with hooks that enforce the gates, check scripts, and two reviewer agents.",
+  "skills": [
+    "./"
+  ]
+}

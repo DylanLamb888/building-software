@@ -36,12 +36,12 @@ One file per project. It tells the check scripts how this project is checked, so
 | `production_markers` | Strings that appear only in production values, such as the production database host. The scan fails if one is found in a local environment file. Use a host name or project identifier, never a secret. | Architect |
 | `secrets_allow` | Strings or path fragments the secret scan should ignore, for example a documented fake key in a test fixture. Each entry needs a reason in `AUDIT_LOG.md`. | Rarely |
 | `always_in_scope` | Extra files every unit may change without a scope failure. Documents, this file and lockfiles are already allowed. | Rarely |
-| `waivers` | Written by `status.py --waive`. Do not edit by hand. | By the script |
+| `waivers` | Written by `status.py --waive`, which the owner runs in their own terminal. The hook blocks any other way of changing it. | By the owner |
 
 ## Rules for the three required commands
 
 - **Empty is a failure.** `verify.py` fails a check whose command is empty. This is deliberate: a check nobody configured must not look like a check that passed.
-- **To skip one on purpose,** set it to `skip: ` followed by the reason, for example `"audit": "skip: no dependencies, standard library only"`. The report then shows SKIPPED with the reason. The owner should agree to each skip.
+- **To skip one on purpose,** set it to `skip: ` followed by the reason, for example `"audit": "skip: no dependencies, standard library only"`. The report then shows SKIPPED with the reason. A skipped `static` or `test` check keeps the harden and finish gates open, and so does a skipped `audit` when the project has a dependency manifest. The owner should agree to each skip.
 - **Each command runs from the project root** and must work on a clean checkout after the dependencies are installed, because the pipeline runs the same commands.
 - **Join steps with `&&`** when a check needs more than one, for example a type check and a linter.
 

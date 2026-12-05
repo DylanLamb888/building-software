@@ -28,7 +28,7 @@
    Done when: each platform has a row with an address you fetched in this session, and `RELEASE.md` holds its items. If a platform has no such page, say so and list what you used instead.
 
 8. **Set the commands.** Fill `commands` in `build.config.json`: `static` (the type or syntax check), `test`, `audit` (the dependency vulnerability check). See `reference/config.md`. If the toolchain is not installed yet, set them to the commands the tracer bullet will make real.
-   Done when: all three are set, or set to `skip: reason` with a reason the owner accepts.
+   Done when: all three are set, or set to `skip: reason` with a reason the owner accepts. A skipped static or test check keeps the release gate open, and so does a skipped audit in a project that has dependencies.
 
 9. **Write `CLAUDE.md`.** One page: what the project is, the stack in a few lines, the never-do rules with reasons, the conventions.
    Done when: a new session reading only `CLAUDE.md` would know the rules and where to look for the rest.

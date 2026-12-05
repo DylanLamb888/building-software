@@ -375,14 +375,37 @@ def gate_problems(root, cfg, gate):
             status = (f.get("status") or "not started").lower()
             if not status.startswith("verified"):
                 probs.append(f"Unit {u['num']} ({u['name']}) is not verified: status is '{status}'")
+            elif not (root / ".build" / "receipts" / f"unit-{u['num']}.json").is_file():
+                probs.append(
+                    f"Unit {u['num']} ({u['name']}) is marked verified but has no receipt. "
+                    f"Run `python3 .build/verify.py --unit {u['num']}`; a pass writes the receipt"
+                )
         return probs or ([] if units(text) else [f"{src} has no units"])
     if gate == "harden":
-        return _doc(root, "RELEASE.md", lambda t: check_release(t, "HP"))
+        return _doc(root, "RELEASE.md", lambda t: check_release(t, "HP")) + skipped_checks(root, cfg)
     if gate == "ship":
         return _doc(root, "RELEASE.md", lambda t: check_release(t, "S"))
     if gate == "finish":
-        return _doc(root, "RELEASE.md", lambda t: check_release(t, "F"))
+        return _doc(root, "RELEASE.md", lambda t: check_release(t, "F")) + skipped_checks(root, cfg)
     raise ValueError(f"unknown gate: {gate}")
+
+
+MANIFESTS = ("package.json", "Cargo.toml", "pyproject.toml", "requirements.txt", "Gemfile", "go.mod")
+
+
+def skipped_checks(root, cfg):
+    """A release gate does not pass while a check is switched off. The audit may
+    be skipped only when the project has no dependency manifest."""
+    probs = []
+    commands = cfg.get("commands", {})
+    for label in ("static", "test"):
+        cmd = (commands.get(label) or "").strip()
+        if not cmd or cmd.lower().startswith("skip:"):
+            probs.append(f"{CONFIG}: the '{label}' check is not running ({cmd or 'empty'}). Set the command")
+    audit = (commands.get("audit") or "").strip()
+    if (not audit or audit.lower().startswith("skip:")) and any((root / m).is_file() for m in MANIFESTS):
+        probs.append(f"{CONFIG}: the project has dependencies but the 'audit' check is not running ({audit or 'empty'})")
+    return probs
 
 
 def waiver(cfg, gate):

@@ -21,9 +21,9 @@ Make it hard to break and hard to misuse, in development, before any real user a
   - Evidence:
 - [ ] **H5 Dependencies.** The lockfile is committed, the audit command reports no known high or critical vulnerability, and every dependency has a stated reason in AUDIT_LOG.md.
   - Evidence:
-- [ ] **H6 Contract review.** The `contract-reviewer` agent compared code to contract in a fresh context. Every finding is fixed or answered in writing.
+- [ ] **H6 Contract review.** The `building-software:contract-reviewer` agent compared code to contract in a fresh context. Every finding is fixed or answered in writing.
   - Evidence:
-- [ ] **H7 Breaker review.** The `breaker` agent tried to break access control, input handling and repeated requests. Every finding is fixed or answered in writing.
+- [ ] **H7 Breaker review.** The `building-software:breaker` agent tried to break access control, input handling and repeated requests. Every finding is fixed or answered in writing.
   - Evidence:
 - [ ] **H8 Abuse and cost.** Every public interface has a rate limit, and every paid service has a spending cap or an alert set in its own dashboard.
   - Evidence:

@@ -2,3 +2,6 @@ __pycache__/
 *.pyc
 evals/results/
 tests/trials/runs/
+tests/trials/pressure/state_*/
+tests/trials/batchlog-*
+tests/trials/scores/
