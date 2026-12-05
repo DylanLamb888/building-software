@@ -7,7 +7,8 @@
 ## Steps
 
 1. **Stop changing things.** Undo any fix attempts that did not work, so the code is back to the state where the failure first appeared.
-   Done when: `git status` shows only the unit's intended changes.
+   Then look in this session's skill list for `mattpocock-skills:diagnosing-bugs` (or `diagnosing-bugs`); if it is there, load it with the Skill tool and use its loop for steps 2 to 5. The rule above, the failing test in step 6 and the three-fix limit still apply.
+   Done when: `git status` shows only the unit's intended changes, and the skill was loaded or is not in the skill list.
 
 2. **Reproduce with one command.** Find the single command that shows the failure every time: one test, one request, one script. If it fails only sometimes, find what differs between the runs (order, timing, data left over from another test) until it fails every time.
    Done when: you have a command, you ran it, and it failed. Show the output.

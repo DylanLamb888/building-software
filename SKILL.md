@@ -83,6 +83,21 @@ To move an existing project onto this skill, run the same scaffold command in it
 
 Inside a project, the scripts are `python3 .build/status.py`, `python3 .build/check_docs.py [gate]` and `python3 .build/verify.py`, and the command is `/verify-unit`.
 
+## Companion skills
+
+Matt Pocock's skills (https://github.com/mattpocock/skills) go deeper on single steps. They are optional. A playbook names one where it fits: if it is in this session's skill list (as `mattpocock-skills:<name>`, or as `<name>` alone), load it with the Skill tool at that step; if it is not, follow the playbook's own steps.
+
+| Where | Skill | Used for |
+|---|---|---|
+| Frame, contract, architect | `grilling` | The interview |
+| Architect | `research`, `codebase-design`, `prototype` | Library facts, module boundaries, a throwaway answer to a design question |
+| Build steps 3 to 6 | `tdd` | The test-first loop |
+| Debugging | `diagnosing-bugs` | Finding the cause |
+| Harden | `code-review` | A third review |
+| Ship | `wizard` | A script for steps only the owner can do |
+
+A companion skill changes how a step is done. It never opens a gate, replaces a "Done when", moves the plan out of the project's documents, or changes what `/verify-unit` checks. Do not use skills that keep the plan in an issue tracker (`to-spec`, `to-tickets`, `triage`, `wayfinder`): the documents are the plan.
+
 ## Writing the documents
 
 Each document is written by interview: ask the owner one question at a time, recommend an answer, and write the section only when you are about 95% sure what it should say. Use the exact names from earlier documents. Delete each template guidance comment as you fill its section; the gate stays open while one remains. Define each technical term in one sentence the first time it appears in a session.

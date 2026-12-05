@@ -9,7 +9,7 @@ The small size keeps the same habits as the full size with less paper: say what 
 ## Stage: brief
 
 1. **Run** `python3 .build/status.py`.
-2. **Interview and write `BRIEF.md`**, one question at a time:
+2. **Interview and write `BRIEF.md`**, one question at a time. If `mattpocock-skills:grilling` (or `grilling`) is in this session's skill list and the owner has not already answered every section, load it for the interview:
    - **Goal:** what it is and why, in two or three sentences.
    - **Who uses it:** the person and their situation.
    - **Done criteria:** a numbered list; each line is an exact action and the exact result expected.

@@ -3,6 +3,7 @@
 **Goal:** write down exactly what the system promises, so that code, tests and parallel sessions all work from the same words.
 **Produces:** `CONTRACT.md`.
 **Gate:** `python3 .build/check_docs.py contract`
+**Companion skill:** before the first interview question, look in this session's skill list for `mattpocock-skills:grilling` (or `grilling`); if it is there, load it with the Skill tool. It changes how you ask; each step's "Done when" and the gate still decide.
 
 A contract is the list of promises the system makes to whoever uses it: what goes in, what comes out, what can go wrong, and who is allowed.
 

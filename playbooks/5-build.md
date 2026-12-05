@@ -14,8 +14,8 @@ One unit goes through every step below, in order. Do not skip a step because the
 2. **Plan.** List the files to create or change, the tests to write, and the order. Keep it short enough to read in a minute. Wait for the owner's go-ahead.
    Done when: every file in the plan is inside the unit's files in scope. If one is not, stop: the unit's entry is wrong and the owner decides.
 
-3. **Red: write one failing test.** Take the first behaviour from the unit's rung 2. Write a test that calls the interface as a real caller would and expects what the contract says. Run it. Read the failure.
-   Done when: the test fails, and it fails for the expected reason (the behaviour is missing), not because of a typo, a missing import or a wrong path. Show the failure message.
+3. **Red: write one failing test.** Before the unit's first test, look in this session's skill list for `mattpocock-skills:tdd` (or `tdd`); if it is there, load it with the Skill tool and use its loop for steps 3 to 6. Take the first behaviour from the unit's rung 2. Write a test that calls the interface as a real caller would and expects what the contract says. Run it. Read the failure.
+   Done when: the test fails, and it fails for the expected reason (the behaviour is missing), not because of a typo, a missing import or a wrong path. Show the failure message. For the unit's first test: the `tdd` skill was loaded, or it is not in the skill list.
 
 4. **Green: make it pass.** Write the least code that makes this test pass.
    Done when: this test passes and every earlier test still passes.

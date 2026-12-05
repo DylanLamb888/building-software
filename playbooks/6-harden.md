@@ -3,6 +3,7 @@
 **Goal:** make the finished system hard to break and hard to misuse, in development, before a real user arrives.
 **Produces:** `RELEASE.md` items H1 to H10 and the platform items, each with evidence.
 **Gate:** `python3 .build/check_docs.py harden`
+**Companion skill:** if `mattpocock-skills:code-review` is available, run it after H6 and H7 as a third review. It adds to the two reviewer agents and never replaces them; its findings are closed the same way.
 
 Building proved the system does what it should. Hardening looks for what it does that it should not.
 

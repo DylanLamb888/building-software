@@ -8,6 +8,8 @@ Shipping is not the deploy. Unit 1 already deployed. Shipping is showing that th
 
 ## Who does what
 
+**Companion skill:** if `mattpocock-skills:wizard` is available, use it to write the owner's steps as a script they run themselves. The script asks the owner for each production value; no value is written into it.
+
 Several steps here touch production, and the build session holds no production credential. For those, write out exactly what the owner should do, wait while they do it in the platform's own dashboard or through the pipeline, and record what they report or show. Do not ask the owner to paste a production secret into the conversation.
 
 ## Steps

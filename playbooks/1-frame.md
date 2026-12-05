@@ -3,6 +3,7 @@
 **Goal:** agree what is being built, for whom, and how success will be checked, before anything is designed.
 **Produces:** `PRD.md` (product requirements document).
 **Gate:** `python3 .build/check_docs.py frame`
+**Companion skill:** before the first interview question, look in this session's skill list for `mattpocock-skills:grilling` (or `grilling`); if it is there, load it with the Skill tool. It changes how you ask; each step's "Done when" and the gate still decide.
 
 ## Steps
 

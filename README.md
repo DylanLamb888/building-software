@@ -26,6 +26,10 @@ Start a new Claude Code session. The plugin loads by itself as `building-softwar
 | `tests/run_tests.py` | Plants defects and checks the scripts and the hook catch them. No model involved. |
 | `tests/trials/` | Headless runs of the whole skill with a scripted owner, scored from transcripts and Git history. |
 
+## Works with Matt Pocock's skills
+
+Optional. If [Matt Pocock's skills](https://github.com/mattpocock/skills) are installed, the playbooks load some of them at the step where each fits: `grilling` for the interviews, `research`, `codebase-design` and `prototype` in the architect stage, `tdd` in the build loop, `diagnosing-bugs` when a check keeps failing, `code-review` in the harden stage and `wizard` for steps only the owner can do. Without them the playbooks' own steps are used. They change how a step is done; the gates and the hook stay the same.
+
 ## Use
 
 Start a session in an empty folder and say what you want to build. To set up a project by hand:

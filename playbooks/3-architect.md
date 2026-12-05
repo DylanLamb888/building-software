@@ -3,6 +3,7 @@
 **Goal:** choose the stack from the requirements, decide the parts and how they connect, and set up the safety basics (environments, keys, checks) before any code exists.
 **Produces:** `ARCHITECTURE.md`, a filled `build.config.json`, the project's `CLAUDE.md`.
 **Gate:** `python3 .build/check_docs.py architect`
+**Companion skills:** if available, load `mattpocock-skills:research` before choosing a library or platform (steps 3 and 7), and `mattpocock-skills:codebase-design` for the parts and boundaries (step 4). If a design question cannot be settled by talking, `mattpocock-skills:prototype` builds a throwaway answer: build it in a scratch folder outside the project, and copy nothing from it in. It changes how the step is done; each step's "Done when" and the gate still decide.
 
 ## Steps
 
