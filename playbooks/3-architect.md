@@ -38,7 +38,10 @@
     Done when: a reader in six months could tell why the stack is what it is.
 
 11. **Run the gate.** Show the output. Then the owner review with the checklist in `ARCHITECTURE.md`.
-    Done when: it prints `architect: complete`.
+    Done when: the only thing it lists is the owner's approval.
+
+12. **Owner approval.** Ask the owner to reply with a line that says only `APPROVE ARCHITECT`. Ask only after they have done the review and seen the `commands` and `production_markers` set in `build.config.json`. The plugin records the approval from the owner's own message; you cannot record it, and a document you wrote without their answers is not approved by their silence or by "go ahead".
+    Done when: `python3 .build/check_docs.py architect` prints `architect: complete`. The approval also locks those settings: after it, only the owner can loosen them (rule 11).
 
 ## Principles for this stage
 

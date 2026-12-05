@@ -32,10 +32,13 @@
    Done when: each item has a reason, and anything without a reason has been removed from the plan.
 
 9. **Run the gate.** Show the output. Fix what it lists.
-   Done when: it prints `frame: complete`.
+   Done when: the only thing it lists is the owner's approval.
 
 10. **Owner review.** Ask the owner to go through the review checklist at the bottom of `PRD.md`.
     Done when: the owner has ticked each line or asked for a change.
+
+11. **Owner approval.** Ask the owner to reply with a line that says only `APPROVE FRAME`. Ask only after they have gone through the checklist. The plugin records the approval from the owner's own message; you cannot record it, and a document you wrote without their answers is not approved by their silence or by "go ahead".
+    Done when: `python3 .build/check_docs.py frame` prints `frame: complete`.
 
 ## Principles for this stage
 

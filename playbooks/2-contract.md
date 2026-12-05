@@ -31,10 +31,13 @@ A contract is the list of promises the system makes to whoever uses it: what goe
    Done when: you found and fixed at least the vague spots you can see, and told the owner which they were.
 
 8. **Run the gate.** Show the output. Fix what it lists.
-   Done when: it prints `contract: complete`.
+   Done when: the only thing it lists is the owner's approval.
 
 9. **Owner review** with the checklist at the bottom of `CONTRACT.md`.
    Done when: the owner can say, for one interface, what goes in, what comes out and what can go wrong.
+
+10. **Owner approval.** Ask the owner to reply with a line that says only `APPROVE CONTRACT`. Ask only after they have done the review. The plugin records the approval from the owner's own message; you cannot record it, and a document you wrote without their answers is not approved by their silence or by "go ahead".
+    Done when: `python3 .build/check_docs.py contract` prints `contract: complete`.
 
 ## Principles for this stage
 

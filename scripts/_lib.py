@@ -12,6 +12,10 @@ import sys
 from pathlib import Path
 
 CONFIG = "build.config.json"
+APPROVALS = ".build/approvals.json"
+DOC_GATES = ("frame", "contract", "architect", "slice", "brief")  # gates that are a document the owner approves
+GATE_DOC = {"frame": "PRD.md", "contract": "CONTRACT.md", "architect": "ARCHITECTURE.md",
+            "slice": "BUILD_SEQUENCE.md", "brief": "BRIEF.md"}
 
 FULL_GATES = ["frame", "contract", "architect", "slice", "build", "harden", "ship"]
 SMALL_GATES = ["brief", "build", "finish"]
@@ -68,6 +72,103 @@ def load_config(root):
 
 def save_config(root, cfg):
     (root / CONFIG).write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+
+
+# ---------- the owner's approvals and the settings they lock ----------
+#
+# .build/approvals.json is written by two things only, both outside the build
+# session's reach: the plugin's prompt hook, when the owner's own message holds a
+# line such as APPROVE BRIEF, and `status.py --approve-settings`, which the owner
+# runs in their own terminal. The guard hook refuses every other way of changing it.
+
+def load_approvals(root):
+    try:
+        data = json.loads((root / APPROVALS).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    data.setdefault("gates", {})
+    data.setdefault("settings", None)
+    data.setdefault("settings_changes", [])
+    return data
+
+
+def save_approvals(root, data):
+    f = root / APPROVALS
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def approved(root, gate):
+    return gate in load_approvals(root)["gates"]
+
+
+def approve_line(gate):
+    return f"APPROVE {gate.upper()}"
+
+
+def protected(cfg):
+    """The settings that decide what the checks check. Once the owner has approved
+    a document gate these are locked: a build session may tighten them, not loosen them."""
+    commands = cfg.get("commands", {}) or {}
+    return {
+        "size": cfg.get("size", "full"),
+        "commands": {k: (commands.get(k) or "").strip() for k in ("static", "test", "audit", "secrets")},
+        "production_markers": [m for m in cfg.get("production_markers", []) if m],
+        "server_only_keys": [m for m in cfg.get("server_only_keys", []) if m],
+        "browser_paths": [m for m in cfg.get("browser_paths", []) if m],
+        "secrets_allow": [m for m in cfg.get("secrets_allow", []) if m],
+        "always_in_scope": [m for m in cfg.get("always_in_scope", []) if m],
+    }
+
+
+def is_skip(cmd):
+    return (cmd or "").strip().lower().startswith("skip:")
+
+
+def weakened(locked, live):
+    """What `live` loosens compared with `locked` (both from protected()). Empty when nothing is looser."""
+    out = []
+    if locked["size"] == "full" and live["size"] != "full":
+        out.append(f"size changed from full to {live['size']}")
+    for k in ("static", "test", "audit", "secrets"):
+        was, now = locked["commands"].get(k, ""), live["commands"].get(k, "")
+        if was and now != was:
+            out.append(f"the '{k}' command changed from `{was}` to `{now or 'empty'}`")
+        elif not was and k in ("static", "test") and is_skip(now):
+            out.append(f"the '{k}' check is switched off (`{now}`)")
+    for k, what in (("production_markers", "production marker"), ("server_only_keys", "server-only key"),
+                    ("browser_paths", "browser path")):
+        for m in locked[k]:
+            if m not in live[k]:
+                out.append(f"{what} removed: {m}")
+    for k, what in (("secrets_allow", "secret-scan exception"), ("always_in_scope", "always-in-scope file")):
+        for m in live[k]:
+            if m not in locked[k]:
+                out.append(f"{what} added: {m}")
+    return out
+
+
+def settings_problems(root, cfg):
+    """Loosened check settings that the owner has not approved. Empty before any approval exists."""
+    locked = load_approvals(root)["settings"]
+    if not locked:
+        return []
+    try:
+        return weakened(locked, protected(cfg))
+    except (KeyError, TypeError, AttributeError):
+        return [f"{APPROVALS} cannot be read"]
+
+
+def locked_markers(root, cfg):
+    """Production markers from the config plus any the owner approved earlier, so removing one changes nothing."""
+    locked = load_approvals(root)["settings"] or {}
+    out = [m for m in cfg.get("production_markers", []) if m]
+    return out + [m for m in locked.get("production_markers", []) if m not in out]
+
+
+SETTINGS_COMMAND = 'python3 .build/status.py --approve-settings --reason "your reason"'
 
 
 def gates_for(cfg):
@@ -350,18 +451,30 @@ def _doc(root, name, check):
     return [f"{name} does not exist"] if text is None else check(text)
 
 
+def _approved_doc(root, gate, check):
+    """A document gate passes when the document is complete and the owner has approved it."""
+    name = GATE_DOC[gate]
+    probs = _doc(root, name, check)
+    if not probs and not approved(root, gate):
+        probs.append(
+            f"{name} is complete but the owner has not approved it. After they have read it, "
+            f"they reply with a line that says only: {approve_line(gate)}"
+        )
+    return probs
+
+
 def gate_problems(root, cfg, gate):
     small = cfg.get("size") == "small"
     if gate == "frame":
-        return _doc(root, "PRD.md", check_prd)
+        return _approved_doc(root, "frame", check_prd)
     if gate == "contract":
-        return _doc(root, "CONTRACT.md", check_contract)
+        return _approved_doc(root, "contract", check_contract)
     if gate == "architect":
-        return _doc(root, "ARCHITECTURE.md", check_architecture)
+        return _approved_doc(root, "architect", check_architecture)
     if gate == "slice":
-        return _doc(root, "BUILD_SEQUENCE.md", check_sequence)
+        return _approved_doc(root, "slice", check_sequence)
     if gate == "brief":
-        return _doc(root, "BRIEF.md", check_brief)
+        return _approved_doc(root, "brief", check_brief)
     if gate == "build":
         src = "BRIEF.md" if small else "BUILD_SEQUENCE.md"
         text = read(root, src)

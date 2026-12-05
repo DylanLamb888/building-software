@@ -20,7 +20,8 @@ Start a new Claude Code session. The plugin loads by itself as `building-softwar
 |---|---|
 | `SKILL.md`, `playbooks/` | The stages, their steps and their principles. Loaded as the skill `building-software`. |
 | `scripts/` | `scaffold.py` sets up a project. `status.py`, `check_docs.py` and `verify.py` are copied into each project's `.build/` folder, so a pipeline can run them without the plugin. |
-| `hooks/guard.py` | Runs before every Bash, Edit and Write call. Inside a project it refuses: code edits while a gate before build is open, a commit of code while the unit's checks fail, a session recording a waiver, a production value in a command or local environment file, and edits to `.build/`. |
+| `hooks/guard.py` | Runs before every Bash, Edit and Write call. Inside a project it refuses: code edits while a gate before build is open, a commit of code while the unit's checks fail, a session recording a waiver, a production value in a command or local environment file, edits to `.build/`, and loosening the check settings after the owner approved them. |
+| `hooks/approve.py` | Runs on every message the owner sends. A line that says only `APPROVE BRIEF` (or `FRAME`, `CONTRACT`, `ARCHITECT`, `SLICE`) records the owner's approval of that document and locks the check settings. A session cannot send the owner's message, so it cannot approve its own document. |
 | `agents/` | Two reviewers: `building-software:contract-reviewer` and `building-software:breaker`. |
 | `templates/` | The project documents, the config file and a starting pipeline file. |
 | `tests/run_tests.py` | Plants defects and checks the scripts and the hook catch them. No model involved. |

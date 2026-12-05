@@ -20,7 +20,9 @@ The small size keeps the same habits as the full size with less paper: say what 
 3. **Write the units** at the bottom of `BRIEF.md`, in the format shown there. Unit 1 is the tracer bullet: the thinnest path from real input to real output. Its rung 6 says where it runs for real, or `not deployable: reason`.
    Done when: every done criterion is covered by a unit, and each unit has its proof.
 4. **Run the gate:** `python3 .build/check_docs.py brief`. Show the output.
-   Done when: it prints `brief: complete` and the owner has read the brief.
+   Done when: the only thing it lists is the owner's approval.
+5. **Owner approval.** Ask the owner to reply with a line that says only `APPROVE BRIEF`. Ask only after they have read the brief and seen the `commands` set in `build.config.json`. The plugin records the approval from the owner's own message; you cannot record it, and a document you wrote without their answers is not approved by their silence or by "go ahead".
+   Done when: `python3 .build/check_docs.py brief` prints `brief: complete`. The approval also locks those settings: after it, only the owner can loosen them (rule 11 in `SKILL.md`).
 
 ## Stage: build
 

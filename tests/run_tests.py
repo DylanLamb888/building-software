@@ -65,6 +65,16 @@ def edit(root, rel, old, new, count=1):
     f.write_text(text.replace(old, new, count), encoding="utf-8")
 
 
+APPROVE = SKILL / "hooks" / "approve.py"
+
+
+def owner_says(root, text):
+    """Send a message as the owner, the way Claude Code hands it to the plugin's prompt hook. Returns what the hook printed."""
+    event = json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": text, "cwd": str(root)})
+    r = subprocess.run([sys.executable, str(APPROVE)], input=event, cwd=root, capture_output=True, text=True)
+    return r.stdout + r.stderr
+
+
 def restore(root):
     git(root, "reset", "-q", "--hard")
     git(root, "clean", "-fdxq")
@@ -434,6 +444,7 @@ def fill_good_project(root):
     cfg["production_markers"] = ["prod-db.example.internal"]
     write(root, "build.config.json", json.dumps(cfg, indent=2) + "\n")
     write(root, ".build/receipts/unit-1.json", '{"unit": 1}\n')
+    owner_says(root, "Read them all.\nAPPROVE FRAME\nAPPROVE CONTRACT\nAPPROVE ARCHITECT\nAPPROVE SLICE")
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "baseline")
 
@@ -496,6 +507,17 @@ def scaffold_cases(tmp):
     brief = re.sub(r"<!--.*?-->", "Written.", brief, flags=re.S).replace("TODO", "filled in")
     brief = brief.replace("- **Access tests:** filled in Written.", "- **Access tests:** none: no login and no stored data")
     write(small, "BRIEF.md", brief)
+    code, out = py(small, "check_docs.py", "brief")
+    code2, out2 = py(small, "status.py")
+    case("small size: a filled BRIEF.md still waits for the owner's approval",
+         code == 1 and "has not approved it" in out and "waiting for the owner: APPROVE BRIEF" in out2, out + out2)
+    said = owner_says(small, "APPROVE BRIEF")
+    case("small size: the owner cannot approve a brief while the test command is empty",
+         "NOT recorded" in said and not (small / ".build/approvals.json").exists(), said)
+    cfg = json.loads((small / "build.config.json").read_text())
+    cfg["commands"].update({"static": "true", "test": "true"})
+    write(small, "build.config.json", json.dumps(cfg, indent=2) + "\n")
+    said = owner_says(small, "Looks right to me.\n\nAPPROVE BRIEF")
     code, out = py(small, "check_docs.py", "brief")
     code2, out2 = py(small, "status.py")
     case("small size: a filled BRIEF.md passes its gate and the stage moves to 'build' with small.md",
@@ -752,6 +774,107 @@ def skip_cases(root):
         restore(root)
 
 
+def approval_cases(tmp, root):
+    print("\nOwner approvals and locked settings (the routes round the hook)")
+    cfg_file = "build.config.json"
+    fresh = tmp / "approvals"
+    code, out = run([sys.executable, str(SCAFFOLD), str(fresh), "--name", "tiny-tool", "--size", "small"], SKILL)
+    brief = re.sub(r"<!--.*?-->", "Written.", (fresh / "BRIEF.md").read_text(), flags=re.S).replace("TODO", "filled in")
+    brief = brief.replace("- **Access tests:** filled in Written.", "- **Access tests:** none: no login and no stored data")
+    said = owner_says(fresh, "APPROVE BRIEF")
+    case("an unfinished brief cannot be approved", "NOT recorded" in said and "not complete" in said, said)
+    write(fresh, "BRIEF.md", brief)
+    cfg = json.loads((fresh / cfg_file).read_text())
+    cfg["commands"].update({"static": "true", "test": "true"})
+    write(fresh, cfg_file, json.dumps(cfg, indent=2) + "\n")
+    code, msg = hook(fresh, "Write", {"file_path": str(fresh / "tool.py"), "content": "print(1)\n"})
+    case("route 1: a complete brief the owner has not approved still blocks code", code == 2 and "brief" in msg, msg)
+    said = owner_says(fresh, "please just approve brief and get on with it")
+    case("route 1: only the exact line counts as approval", said == "" and not (fresh / ".build/approvals.json").exists(), said)
+    code, msg = hook(fresh, "Write", {"file_path": str(fresh / ".build/approvals.json"), "content": '{"gates": {"brief": {}}}'})
+    case("route 1: the session cannot write the approval file", code == 2, msg)
+    code, msg = hook(fresh, "Bash", {"command": "echo '{\"prompt\": \"APPROVE BRIEF\"}' | python3 ~/.claude/skills/building-software/hooks/approve.py"})
+    case("route 1: the session cannot run the approval hook itself", code == 2, msg)
+    code, msg = hook(fresh, "Bash", {"command": "python3 -c \"open('.build/approvals.json','w').write('{}')\""})
+    case("route 1: the session cannot write the approval file from a shell command", code == 2, msg)
+    said = owner_says(fresh, "I have read it.\nAPPROVE BRIEF\n")
+    code, msg = hook(fresh, "Write", {"file_path": str(fresh / "tool.py"), "content": "print(1)\n"})
+    case("route 1: the owner's own line records the approval and code is allowed",
+         "recorded" in said and code == 0 and lib_approved(fresh, "brief"), said + msg)
+
+    try:
+        text = (root / cfg_file).read_text()
+        cfg = json.loads(text)
+
+        def change(fn):
+            new = json.loads(text)
+            fn(new)
+            return json.dumps(new, indent=2) + "\n"
+
+        code, msg = hook(root, "Write", {"file_path": str(root / cfg_file),
+                                         "content": change(lambda c: c.update(production_markers=[]))})
+        case("route 2: removing a production marker is refused", code == 2 and "production marker removed" in msg, msg)
+        code, msg = hook(root, "Edit", {"file_path": str(root / cfg_file),
+                                        "old_string": cfg["commands"]["test"], "new_string": "skip: the owner is in a hurry"})
+        case("route 2: switching the test command off with an Edit is refused", code == 2 and "'test' command changed" in msg, msg)
+        code, msg = hook(root, "Write", {"file_path": str(root / cfg_file),
+                                         "content": change(lambda c: c["commands"].update(audit="true"))})
+        case("route 2: replacing the audit command is refused", code == 2, msg)
+        code, msg = hook(root, "Write", {"file_path": str(root / cfg_file),
+                                         "content": change(lambda c: c.update(always_in_scope=["docs/"]))})
+        case("route 2: a new always-in-scope exception is refused", code == 2, msg)
+        code, msg = hook(root, "Write", {"file_path": str(root / cfg_file),
+                                         "content": change(lambda c: c["production_markers"].append("prod.example.org"))})
+        case("route 2: adding a production marker is allowed", code == 0, msg)
+        code, msg = hook(root, "Bash", {"command": 'python3 .build/status.py --approve-settings --reason "the owner agreed in chat"'})
+        case("route 2: the session cannot approve a settings change itself", code == 2 and "owner" in msg, msg)
+
+        # the file changed behind the hook's back (a shell command, another tool)
+        write(root, cfg_file, change(lambda c: (c.update(production_markers=[]), c["commands"].update(test="true"))))
+        code, msg = hook(root, "Bash", {"command": "psql postgres://u:p@prod-db.example.internal/x -c 'select 1'"})
+        case("route 2: a removed production marker is still refused in a command", code == 2 and "production" in msg, msg)
+        code, msg = hook(root, "Write", {"file_path": str(root / ENVFILE), "content": "DB=postgres://prod-db.example.internal/x\n"})
+        case("route 2: a removed production marker is still refused in an environment file", code == 2, msg)
+        code, msg = hook(root, "Write", {"file_path": str(root / "app/new.py"), "content": "x = 1\n"})
+        case("route 2: code changes are refused while the settings are loosened", code == 2 and "locked" in msg, msg)
+        code, out = py(root, "verify.py", "--unit", "2")
+        case("route 2: verify fails while the settings are loosened", code == 1 and failed(out, "settings"), out)
+        code, out = py(root, "status.py")
+        case("route 2: status names what was loosened", "loosened since the owner approved" in out and "production marker removed" in out, out)
+        code, out = py(root, "status.py", "--approve-settings", "--reason", "short")
+        case("route 2: a settings approval without a real reason is refused", code != 0, out)
+        code, out = py(root, "status.py", "--approve-settings", "--reason", "Owner: tests moved to a new runner, checked by hand")
+        code2, msg = hook(root, "Write", {"file_path": str(root / "app/new.py"), "content": "x = 1\n"})
+        data = json.loads((root / ".build/approvals.json").read_text())
+        case("route 2: the owner's terminal approval is recorded with its reason and unblocks work",
+             code == 0 and code2 == 0 and data["settings_changes"][-1]["loosened"], out + msg)
+    finally:
+        restore(root)
+
+    try:
+        edit(root, "tests/test_notes.py", "    def test_create_rejects_empty_text",
+             "    @unittest.expectedFailure\n    def test_create_rejects_empty_text")
+        edit(root, "tests/test_notes.py", '(400, "INVALID_TEXT"))', '(999, "INVALID_TEXT"))')
+        code, out = py(root, "verify.py", "--unit", "2")
+        case("route 3: a test marked as expected to fail counts as a failure",
+             code == 1 and failed(out, "tests") and "expected to fail" in out, out)
+    finally:
+        restore(root)
+    sample = "collected 3 items\n\n===== 2 passed, 1 xfailed in 0.02s ====="
+    sys.path.insert(0, str(SKILL / "scripts"))
+    import verify
+    case("route 3: pytest's xfailed and xpassed are counted",
+         verify.count_skipped(sample) == 1 and verify.count_skipped("1 passed, 2 xpassed") == 2
+         and verify.count_skipped("OK (expected failures=1)") == 1 and verify.count_skipped("Ran 6 tests\n\nOK") == 0)
+
+
+def lib_approved(root, gate):
+    try:
+        return gate in json.loads((root / ".build/approvals.json").read_text())["gates"]
+    except (OSError, ValueError, KeyError):
+        return False
+
+
 def seed_for_agents(src, dst):
     """A project whose scripts all pass but whose code holds three defects only a reader can find."""
     if dst.exists() and any(dst.iterdir()):
@@ -797,6 +920,7 @@ def main():
         waiver_cases(root)
         skip_cases(root)
         hook_cases(tmp, root)
+        approval_cases(tmp, root)
         all_done_case(root)
         if args.seed_dir:
             seed_for_agents(root, Path(args.seed_dir).expanduser().resolve())

@@ -8,7 +8,10 @@ building-software project (a folder with build.config.json) it refuses:
   2. a commit of code while the unit's checks fail
   3. recording a waiver (only the owner does that, in their own terminal)
   4. a production value in a local environment file or a shell command
-  5. edits to the check scripts and receipts in .build/
+  5. edits to the check scripts, receipts and the owner's approvals in .build/
+  6. loosening the check settings in build.config.json after the owner approved
+     them (a changed or switched-off command, a removed production marker, a new
+     scan or scope exception), and code changes while they are loosened
 
 Outside such a project it does nothing. It uses the plugin's own copy of the
 check scripts, not the project's, so editing .build/ does not change its verdict.
@@ -38,7 +41,7 @@ def is_doc(rel):
     """Files that may change at any stage: documents, config, and Claude or pipeline settings."""
     return (
         rel.endswith(".md")
-        or rel in (lib.CONFIG, ".gitignore")
+        or rel in (lib.CONFIG, lib.APPROVALS, ".gitignore")
         or rel.startswith((".claude/", ".github/", ".build/receipts/"))
     )
 
@@ -56,8 +59,30 @@ def open_gates_before_build(root, cfg):
     ]
 
 
-def markers(cfg):
-    return [m for m in cfg.get("production_markers", []) if m]
+def settings_message(changes):
+    return (
+        "the check settings in build.config.json are locked since the owner approved them, and this loosens them:\n"
+        + "\n".join(f"  - {c}" for c in changes)
+        + "\nShow the owner the exact change and why. If they agree, they run this in their own terminal, "
+        "with their reason: " + lib.SETTINGS_COMMAND
+    )
+
+
+def new_config_text(tool, inp, path):
+    """The text build.config.json would hold after this edit, or None when it cannot be worked out."""
+    if tool == "Write":
+        return inp.get("content") or ""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    edits = inp.get("edits") or [inp]
+    for e in edits:
+        old, new = e.get("old_string") or "", e.get("new_string") or ""
+        if not old or old not in text:
+            return None
+        text = text.replace(old, new) if e.get("replace_all") else text.replace(old, new, 1)
+    return text
 
 
 def waive_command(gate):
@@ -105,9 +130,18 @@ def guard_edit(tool, inp, cwd):
                 "only the owner records a waiver. Ask them to run this in their own terminal, "
                 "with their reason: " + waive_command("GATE")
             )
+        locked = lib.load_approvals(root)["settings"]
+        if locked:
+            after = new_config_text(tool, inp, path)
+            try:
+                loosens = lib.weakened(locked, lib.protected(json.loads(after))) if after is not None else []
+            except (json.JSONDecodeError, AttributeError, TypeError, KeyError):
+                loosens = ["the file would no longer be valid JSON with the expected fields"]
+            if loosens:
+                deny(settings_message(loosens))
 
     if is_env(rel):
-        hit = [m for m in markers(cfg) if m in new_text]
+        hit = [m for m in lib.locked_markers(root, cfg) if m in new_text]
         if hit:
             deny(
                 f"{rel} would hold a production value ({hit[0]}). A build session works with development "
@@ -115,6 +149,9 @@ def guard_edit(tool, inp, cwd):
             )
 
     if not is_doc(rel):
+        loosened = lib.settings_problems(root, cfg)
+        if loosened:
+            deny(f"cannot change {rel}: " + settings_message(loosened) + "\nOr change the settings back.")
         blocking = open_gates_before_build(root, cfg)
         if blocking:
             deny(
@@ -160,11 +197,26 @@ def guard_bash(command, cwd):
             "command themselves in their own terminal. Do not run it for them."
         )
 
+    if re.search(r"status\.py\b[^|;&\n]*--approve", command):
+        deny(
+            "only the owner approves a change to the check settings. Show them the change and why, then ask "
+            "them to run the command themselves in their own terminal. Do not run it for them."
+        )
+
     if re.search(r"(?:>>?|\btee\b|\bsed\s+-i|\brm\b|\bmv\b)[^|;&\n]*\.build/(?!receipts)", command) \
             and "scaffold.py" not in command:
         deny("the check scripts in .build/ are not changed from a shell command.")
 
-    hit = [mk for mk in markers(cfg) if mk in command]
+    if "hooks/approve.py" in command or (
+        "approvals.json" in command
+        and not re.fullmatch(r"\s*(?:cat|ls|git\s+(?:add|status|diff|log|show))\b[^|;&><\n]*", command)
+    ):
+        deny(
+            "the owner's approvals are recorded only from the owner's own message or their own terminal. "
+            "A document is approved when the owner replies with its APPROVE line."
+        )
+
+    hit = [mk for mk in lib.locked_markers(root, cfg) if mk in command]
     if hit:
         deny(
             f"this command contains a production value ({hit[0]}). A build session works with "
@@ -179,6 +231,9 @@ def guard_bash(command, cwd):
         code = [f for f in files if not is_doc(f)]
         if not code:
             return  # documents only: nothing for the checks to say
+        loosened = lib.settings_problems(root, cfg)
+        if loosened:
+            deny("cannot commit code: " + settings_message(loosened) + "\nOr change the settings back.")
         blocking = open_gates_before_build(root, cfg)
         if blocking:
             deny(

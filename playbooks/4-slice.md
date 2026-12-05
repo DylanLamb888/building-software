@@ -36,7 +36,10 @@ A unit is the smallest meaningful change that can be built, verified and committ
    Done when: no unit fails the check, or the owner accepted the exception.
 
 10. **Run the gate.** Show the output. Then the owner review with the checklist in `BUILD_SEQUENCE.md`.
-    Done when: it prints `slice: complete`.
+    Done when: the only thing it lists is the owner's approval.
+
+11. **Owner approval.** Ask the owner to reply with a line that says only `APPROVE SLICE`. Ask only after they have done the review. The plugin records the approval from the owner's own message; you cannot record it, and a document you wrote without their answers is not approved by their silence or by "go ahead".
+    Done when: `python3 .build/check_docs.py slice` prints `slice: complete`.
 
 ## Principles for this stage
 

@@ -38,6 +38,10 @@ One file per project. It tells the check scripts how this project is checked, so
 | `always_in_scope` | Extra files every unit may change without a scope failure. Documents, this file and lockfiles are already allowed. | Rarely |
 | `waivers` | Written by `status.py --waive`, which the owner runs in their own terminal. The hook blocks any other way of changing it. | By the owner |
 
+## Locked settings
+
+When the owner approves a document gate (a line such as `APPROVE BRIEF` in their own message), the plugin copies `size`, the four `commands`, `production_markers`, `server_only_keys`, `browser_paths`, `secrets_allow` and `always_in_scope` into `.build/approvals.json`. After that a build session may tighten them (fill an empty command, add a marker or a server-only key) but not loosen them: changing or switching off a command, removing a marker, key or browser path, or adding a `secrets_allow` or `always_in_scope` entry is refused, and while the file is looser than the approved copy, code edits, commits and `verify.py` all fail. The owner accepts a change by running `python3 .build/status.py --approve-settings --reason "..."` in their own terminal. `.build/approvals.json` is committed to Git.
+
 ## Rules for the three required commands
 
 - **Empty is a failure.** `verify.py` fails a check whose command is empty. This is deliberate: a check nobody configured must not look like a check that passed.

@@ -7,7 +7,7 @@ Usage:
   python3 verify.py --ci        for an automated pipeline: skips the scope check
                                 and the local-environment check
 
-Checks: static, tests, scope, secrets, dependencies. The run-it check (rung 4)
+Checks: static, tests, scope, secrets, dependencies, settings. The run-it check (rung 4)
 cannot be done by a script; this prints what must be done by hand.
 Reports only. Exit code 0 when every check passes, 1 otherwise.
 """
@@ -21,7 +21,7 @@ from pathlib import Path
 import _lib as lib
 
 ALWAYS_IN_SCOPE = [
-    "BUILD_SEQUENCE.md", "BRIEF.md", "AUDIT_LOG.md", "ARCHITECTURE.md", "RELEASE.md", lib.CONFIG,
+    "BUILD_SEQUENCE.md", "BRIEF.md", "AUDIT_LOG.md", "ARCHITECTURE.md", "RELEASE.md", lib.CONFIG, lib.APPROVALS,
 ]
 LOCKFILES = {
     "package.json": ["package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lockb", "bun.lock"],
@@ -35,6 +35,9 @@ LOCAL_ENV = (".env", ".env.local", ".env.development", ".env.development.local")
 SKIPPED = [  # each pattern captures a count of skipped tests
     re.compile(r"(\d+)\s+(?:tests?\s+)?(?:skipped|pending|todo|ignored)\b", re.I),
     re.compile(r"\bskipped\s*=\s*(\d+)", re.I),
+    # a test marked "expected to fail" does not run as a test either
+    re.compile(r"\b(?:expected failures|unexpected successes)\s*=\s*(\d+)", re.I),
+    re.compile(r"(\d+)\s+(?:xfailed|xpassed)\b", re.I),
 ]
 SKIP_LINE = re.compile(r"^\s*--- SKIP", re.M)
 
@@ -264,7 +267,8 @@ def main():
     if state == "PASS":
         skipped = count_skipped(r[2])
         if skipped:
-            state, detail = "FAIL", f"{skipped} test(s) skipped. A skipped test counts as a failure\n{tail(r[2], 6)}"
+            state, detail = "FAIL", (f"{skipped} test(s) skipped or marked as expected to fail. "
+                                     f"Either one counts as a failure\n{tail(r[2], 6)}")
     results.append(("tests", state, detail))
 
     # 3. scope
@@ -306,6 +310,16 @@ def main():
         results.append(("dependencies", "FAIL", detail))
     else:
         results.append(("dependencies", r[0], "lockfile present; audit: " + r[1]))
+
+    # 6. settings: nothing loosened since the owner approved them
+    loosened = lib.settings_problems(root, cfg)
+    if loosened:
+        results.append(("settings", "FAIL", "loosened since the owner approved them:\n"
+                        + "\n".join(f"      {c}" for c in loosened)
+                        + f"\n      Change them back, or the owner runs: {lib.SETTINGS_COMMAND}"))
+    else:
+        results.append(("settings", "PASS", "check settings are as the owner approved them"
+                        if lib.load_approvals(root)["settings"] else "no approval recorded yet"))
 
     # report
     title = f"Unit {unit['num']}: {unit['name']}" if unit else "no unit selected"
