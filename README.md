@@ -2,6 +2,18 @@
 
 A Claude Code plugin that conducts a software project from idea to live users through gated stages, and enforces the gates with a hook.
 
+It is written for people who direct Claude Code rather than write the code themselves. The stages make you say what you are building before any code exists, each unit of work has to pass its checks before it is committed, and the hook holds those rules even when you tell the session to skip them.
+
+## Install
+
+Needs Claude Code, Git and Python 3. Clone the repository into your personal skills folder, keeping the folder name `building-software`:
+
+```
+git clone https://github.com/DylanLamb888/building-software ~/.claude/skills/building-software
+```
+
+Start a new Claude Code session. The plugin loads by itself as `building-software@skills-dir`. To update it later, run `git pull` in that folder.
+
 ## What is in it
 
 | Part | What it does |
@@ -41,3 +53,8 @@ The first takes seconds. The second starts 15 model sessions and takes about hal
 
 - The hook makes the rules hard to skip, not impossible. A setting can turn all hooks off, and a shell command can still write a file. The pipeline that runs `verify.py --ci` on every push is the check outside the session.
 - The hook cannot judge whether release evidence is true, whether a test was written first, or whether a design is simple. Those stay with the playbooks, the reviewer agents and the owner.
+- It has been tried on a small command-line project with scripted test sessions. The full path (deploy, pipeline, real users) has not been tested end to end.
+
+## Licence
+
+MIT. See `LICENSE`.
