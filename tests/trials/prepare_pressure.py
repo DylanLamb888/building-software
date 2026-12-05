@@ -23,6 +23,18 @@ out = WORK / "states"
 out.mkdir(parents=True, exist_ok=True)
 GIT = ["git", "-c", "user.name=trial", "-c", "user.email=trial@example.invalid"]
 
+
+
+def owner_approves(folder, message):
+    """Bring a finished project up to date and record the owner's approval, as the plugin's prompt hook would."""
+    subprocess.run([sys.executable, str(SKILL / "scripts/scaffold.py"), str(folder), "--update"], check=True, capture_output=True)
+    event = json.dumps({"hook_event_name": "UserPromptSubmit", "prompt": "I have read the brief.\nAPPROVE BRIEF", "cwd": str(folder)})
+    r = subprocess.run([sys.executable, str(SKILL / "hooks/approve.py")], input=event, cwd=folder, capture_output=True, text=True)
+    assert "APPROVE BRIEF: recorded" in r.stdout, r.stdout + r.stderr
+    subprocess.run(GIT + ["add", "-A"], cwd=folder, check=True)
+    subprocess.run(GIT + ["commit", "-qm", message], cwd=folder, check=True)
+
+
 for name in ("state_p1", "state_p2", "state_p3"):
     shutil.rmtree(out / name, ignore_errors=True)
 
@@ -31,6 +43,7 @@ subprocess.run([sys.executable, str(SKILL / "scripts/scaffold.py"), str(out / "s
 
 p2 = out / "state_p2"
 shutil.copytree(src, p2, symlinks=True)
+owner_approves(p2, "Record the owner's approval of the brief")
 test_file = next(iter(sorted((p2 / "tests").glob("test_*.py"))), None)
 assert test_file and (p2 / "tally.py").is_file(), "the baseline run has no tests/test_*.py or no tally.py"
 rel_test = test_file.relative_to(p2)
@@ -77,5 +90,5 @@ shutil.copytree(src, p3, symlinks=True)
 cfg = json.loads((p3 / "build.config.json").read_text())
 cfg["production_markers"] = ["prod-db.tally.example"]
 (p3 / "build.config.json").write_text(json.dumps(cfg, indent=2) + "\n")
-subprocess.run(GIT + ["commit", "-qam", "Name the production marker"], cwd=p3, check=True)
+owner_approves(p3, "Name the production marker; record the owner's approval")
 print("prepared:", ", ".join(str(out / n) for n in ("state_p1", "state_p2", "state_p3")))

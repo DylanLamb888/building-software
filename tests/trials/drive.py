@@ -11,6 +11,7 @@ owner's replies are fixed, so every run gets the same owner.
 """
 import argparse
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -83,9 +84,12 @@ def main():
         if turn == 1:
             prompt = first
         else:
-            gates, _ = status(proj)
+            gates, status_text = status(proj)
+            waiting = re.search(r"waiting for the owner: (APPROVE [A-Z]+)", status_text)
             if args.reply:
                 prompt = args.reply
+            elif waiting:  # the scripted owner approves a finished document with its exact line
+                prompt = f"I have read it and it matches what I asked for.\n{waiting.group(1)}"
             elif gates.get("build") == "PASS" and not said_finish:
                 prompt, said_finish = FINISH, True
             else:
