@@ -1,0 +1,16 @@
+{
+  "name": "",
+  "size": "full",
+  "commands": {
+    "static": "",
+    "test": "",
+    "audit": "",
+    "secrets": ""
+  },
+  "server_only_keys": [],
+  "browser_paths": [],
+  "production_markers": [],
+  "secrets_allow": [],
+  "always_in_scope": [],
+  "waivers": []
+}

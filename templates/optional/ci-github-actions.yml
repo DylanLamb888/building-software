@@ -1,0 +1,27 @@
+# Pipeline: runs the project's checks on every push. Copy to .github/workflows/verify.yml
+# during Unit 1 (the tracer bullet). A red run must block the release.
+name: verify
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # ---- SET UP YOUR TOOLCHAIN HERE ----------------------------------------
+      # Install whatever the commands in build.config.json need, then install
+      # the project's dependencies from the lockfile. Examples:
+      #   - uses: actions/setup-node@v4
+      #     with: { node-version: 20 }
+      #   - run: npm ci
+      # ------------------------------------------------------------------------
+
+      # The same checks as /verify-unit, minus the two that only make sense on
+      # a developer's machine (scope and local environment files).
+      - run: python3 .build/verify.py --ci
